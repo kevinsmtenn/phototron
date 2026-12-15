@@ -791,6 +791,31 @@ final class AppState {
         advance()
     }
 
+    /// After the last card: the trash to review if anything is in it, otherwise straight to "done",
+    /// since an empty trash screen is a dead end.
+    private func finishBatch() {
+        summaryFromHome = false
+        summaryReturn = .home
+        viewerOpen = false
+        if pending.isEmpty {
+            if scope != .later { cards = [] }
+            easyCount = 0
+            lastDeleted = 0
+            lastFreed = 0
+            // A finished batch counts toward the streak even when everything was kept.
+            let today = Fmt.dayKey(Date())
+            if data.lastCompletedDay != today {
+                let yesterday = Fmt.dayKey(Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date())
+                data.streak = (data.lastCompletedDay == yesterday) ? data.streak + 1 : 1
+                data.lastCompletedDay = today
+                data.save()
+            }
+            phase = .done
+        } else {
+            phase = .summary
+        }
+    }
+
     /// Moves to the next card, or wraps up the batch after the last one.
     private func advance() {
         withAnimation(.snappy) {
@@ -804,17 +829,13 @@ final class AppState {
                 cards = kept
                 index = 0
                 saveSession()
-                summaryFromHome = false
-                viewerOpen = false
-                phase = .summary
+                finishBatch()
             } else {
                 // Every card is decided or set aside; what's marked lives on in the pending list.
                 data.cursor = pendingCursor
                 data.save()
                 SessionStore.clear(scope.rawValue)
-                summaryFromHome = false
-                viewerOpen = false
-                phase = .summary
+                finishBatch()
             }
         }
     }

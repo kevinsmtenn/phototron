@@ -94,15 +94,19 @@ struct Sidebar: View {
     }
 
     var body: some View {
+        // Worked out here, in the body, so the highlight updates whenever the screen changes. Read
+        // inside the binding's getter instead, it isn't tracked and the highlight can go stale,
+        // which made a click on the stale row do nothing and left you stuck.
+        let current: SidebarItem = {
+            if state.phase == .summary { return .trash }
+            if state.phase == .library {
+                if let c = state.collection { return .collection(c.id) }
+                return .library(state.libraryFilter)
+            }
+            return .scope(state.scope)
+        }()
         List(selection: Binding<SidebarItem?>(
-            get: {
-                if state.phase == .summary { return SidebarItem.trash }
-                if state.phase == .library {
-                    if let c = state.collection { return SidebarItem.collection(c.id) }
-                    return SidebarItem.library(state.libraryFilter)
-                }
-                return SidebarItem.scope(state.scope)
-            },
+            get: { current },
             set: { item in
                 switch item {
                 case .library(let f): state.showLibrary(f)
