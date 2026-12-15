@@ -8,6 +8,17 @@ copies of the same video and accidental short clips.
 Nothing is ever deleted until you empty Phototron's trash, behind a macOS confirmation,
 and deleted items then sit in Photos' Recently Deleted for 30 days.
 
+## Download
+
+1. Download **Phototron-2.0.zip** from the [latest release](https://github.com/kevinsmtenn/phototron/releases/latest) and unzip it.
+2. Drag **Phototron** into your Applications folder and open it.
+3. macOS will say it can't check the app, because it isn't notarized yet. Open
+   **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+   You only do this once.
+4. Allow access to Photos when asked.
+
+Needs macOS 26 on an Apple silicon Mac.
+
 ## Features
 
 - **Library** in a Photos-style grid, with combinable filters: type, month or year,
