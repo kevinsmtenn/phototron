@@ -9,6 +9,8 @@
 # still works, but each tester has to allow it once in System Settings → Privacy & Security.
 set -uo pipefail
 source "$(dirname "$0")/scripts/common.sh"
+# Testers get the public identity, never a personal one set in local.env for your own builds.
+BUNDLE_ID="${PACKAGE_BUNDLE_ID:-dev.phototron.app}"
 
 echo "Packaging Phototron $VERSION..."
 compile "${1:-}" || exit 1

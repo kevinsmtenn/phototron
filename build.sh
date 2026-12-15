@@ -27,3 +27,10 @@ touch "$APP"
 echo "Installed to $APP"
 open "$APP"
 notify "Updated and reopened."
+
+# A packaging request left by the auto-build workflow: also make the shareable zip.
+if [ -f "$ROOT/.package-request" ]; then
+    rm -f "$ROOT/.package-request"
+    bash "$ROOT/package.sh" > "$ROOT/package.log" 2>&1 && notify "Shareable zip is ready in dist." \
+        || notify "Packaging failed. Claude can read package.log."
+fi

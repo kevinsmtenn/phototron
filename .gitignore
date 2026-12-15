@@ -8,6 +8,8 @@ dist/
 local.env
 build.log
 autobuild.out
+package.log
+.package-request
 .rebuild
 diagnostics/
 _to_delete/
