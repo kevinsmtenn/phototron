@@ -1,0 +1,14 @@
+# Build output
+.build/
+dist/
+*.xcodeproj/
+.swiftpm/
+
+# Local machine settings and logs
+local.env
+build.log
+autobuild.out
+.rebuild
+diagnostics/
+_to_delete/
+.DS_Store

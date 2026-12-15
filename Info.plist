@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Phototron</string>
+    <key>CFBundleDisplayName</key>
+    <string>Phototron</string>
+    <key>CFBundleIdentifier</key>
+    <string>dev.phototron.app</string>
+    <key>CFBundleExecutable</key>
+    <string>Phototron</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>2.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>26.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Phototron opens a photo in the Photos app when you choose Edit in Photos.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Phototron browses your Photos library and scans it for duplicates, low-quality shots, screenshots and large videos, and deletes only the items you confirm.</string>
+</dict>
+</plist>
