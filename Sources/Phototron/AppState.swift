@@ -1288,7 +1288,9 @@ enum Reminder {
             guard granted else { return }
             let content = UNMutableNotificationContent()
             content.title = "Time for today's photo sweep"
-            content.body = "\(batchSize) cards, a few minutes. Keep the streak going."
+            // No card count here: the text is fixed when the reminder is scheduled, so a number
+            // can go stale after the batch size changes (it kept saying 25 after the switch to 10).
+            content.body = "A few minutes keeps the streak going."
             content.sound = .default
             var when = DateComponents()
             when.hour = hour
