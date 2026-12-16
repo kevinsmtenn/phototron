@@ -2127,16 +2127,32 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("Daily reminder") {
-                Toggle("Remind me every day", isOn: Binding(
+                Toggle("Daily reminder notification", isOn: Binding(
                     get: { state.data.reminderEnabled },
                     set: { state.data.reminderEnabled = $0; state.settingsChanged() }))
                 DatePicker("Time", selection: reminderTime, displayedComponents: .hourAndMinute)
                     .disabled(!state.data.reminderEnabled)
             }
             Section("Batches") {
-                Stepper("Cards per batch: \(state.data.batchSize)", value: Binding(
-                    get: { state.data.batchSize },
-                    set: { state.data.batchSize = $0; state.settingsChanged() }), in: 10...60, step: 5)
+                // 1 to 50 cards. Steps of 1 up to 10, then 5, so small and large sizes are both quick to reach.
+                LabeledContent("Cards per batch") {
+                    HStack(spacing: 10) {
+                        Text("\(state.data.batchSize)").monospacedDigit().frame(minWidth: 24, alignment: .trailing)
+                        Stepper("Cards per batch", onIncrement: {
+                            let n = state.data.batchSize
+                            state.data.batchSize = min(50, n < 10 ? n + 1 : n + 5 - n % 5)
+                            state.settingsChanged()
+                        }, onDecrement: {
+                            let n = state.data.batchSize
+                            state.data.batchSize = max(1, n <= 10 ? n - 1 : (n % 5 == 0 ? n - 5 : n - n % 5))
+                            state.settingsChanged()
+                        })
+                        .labelsHidden()
+                        Button("Default") { state.data.batchSize = 10; state.settingsChanged() }
+                            .disabled(state.data.batchSize == 10)
+                            .help("Back to 10")
+                    }
+                }
                 LabeledContent("Similar shots") {
                     HStack {
                         Text("strict").font(.caption).foregroundStyle(.secondary)
