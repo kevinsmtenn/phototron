@@ -65,6 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        ArrowRouter.install()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,

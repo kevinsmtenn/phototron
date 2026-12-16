@@ -205,6 +205,8 @@ struct LibraryView: View {
                     tile = min(420, max(70, tile * Double(v.magnification)))
                 })
                 .background { keys(cols: cols, proxy: proxy) }
+                .onAppear { registerArrows(cols: cols, proxy: proxy) }
+                .onChange(of: cols) { _, c in registerArrows(cols: c, proxy: proxy) }
             }
         }
         .overlay {
@@ -405,6 +407,19 @@ struct LibraryView: View {
         // Hand the viewer a window of the grid around this photo, so the arrows keep going.
         let lo = max(0, i - 150), hi = min(items.count - 1, i + 150)
         state.openLibraryViewer(Array(items[lo...hi]), start: items[i].localIdentifier)
+    }
+
+    private func registerArrows(cols: Int, proxy: ScrollViewProxy) {
+        ArrowRouter.handlers["library"] = { arrow in
+            guard !items.isEmpty else { return false }
+            switch arrow {
+            case .left: move(-1, proxy: proxy)
+            case .right: move(1, proxy: proxy)
+            case .up: move(-cols, proxy: proxy)
+            case .down: move(cols, proxy: proxy)
+            }
+            return true
+        }
     }
 
     private func move(_ delta: Int, proxy: ScrollViewProxy) {

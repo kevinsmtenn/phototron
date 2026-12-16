@@ -712,6 +712,20 @@ struct ReviewView: View {
                 if let smartMonitor { NSEvent.removeMonitor(smartMonitor) }
                 smartMonitor = nil
             }
+            .onAppear {
+                ArrowRouter.handlers["review"] = { arrow in
+                    switch arrow {
+                    case .right:
+                        state.next()               // accept the card as it stands
+                        return true
+                    case .left:
+                        state.back()
+                        return true
+                    case .up, .down:
+                        return false               // let the grid scroll
+                    }
+                }
+            }
             .task(id: card.id) {
                 state.rateIfNeeded(card)
                 // Warm up this card for the viewer and the next card for the grid.
@@ -1399,6 +1413,16 @@ struct ViewerOverlay: View {
                 .opacity(0).accessibilityHidden(true)
         }
         .onAppear {
+            ArrowRouter.handlers["viewer"] = { arrow in
+                let n = state.currentCard?.assets.count ?? 0
+                guard n > 0 else { return false }
+                switch arrow {
+                case .left: step(-1, count: n)
+                case .right: step(1, count: n)
+                case .up, .down: return false
+                }
+                return true
+            }
             let assets = state.currentCard?.assets ?? []
             focus = assets.firstIndex { $0.localIdentifier == state.viewerStart } ?? 0
             reference = 0

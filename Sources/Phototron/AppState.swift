@@ -95,6 +95,15 @@ final class AppState {
     @ObservationIgnored private var pendingCursor: Date? = nil
 
     init() {
+        ArrowRouter.active = { [weak self] in
+            guard let self else { return nil }
+            if self.viewerOpen { return "viewer" }
+            switch self.phase {
+            case .reviewing: return "review"
+            case .library: return "library"
+            default: return nil
+            }
+        }
         // Daily batches went from 25 cards to 10; move existing setups over once.
         if !UserDefaults.standard.bool(forKey: "batch10") {
             UserDefaults.standard.set(true, forKey: "batch10")
