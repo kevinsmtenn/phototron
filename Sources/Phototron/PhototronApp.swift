@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         ArrowRouter.install()
+        DevLog.write("launched; notification delegate set = \(UNUserNotificationCenter.current().delegate === self)")
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -80,7 +81,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
-        DispatchQueue.main.async { WindowOpener.open() }
+        DevLog.write("notification clicked: id=\(response.notification.request.identifier)")
+        DispatchQueue.main.async {
+            WindowOpener.open()
+            DevLog.write("after open: windows=\(NSApp.windows.map { "\($0.title)|visible=\($0.isVisible)" }) active=\(NSApp.isActive)")
+        }
         completionHandler()
     }
 }

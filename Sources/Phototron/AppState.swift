@@ -1305,7 +1305,68 @@ enum Reminder {
             when.hour = hour
             when.minute = minute
             let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: true)
-            center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+            center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger)) { error in
+                DevLog.write("scheduled daily reminder at \(hour):\(minute), error: \(String(describing: error))")
+                logState()
+            }
+        }
+    }
+
+    /// Fires one reminder a few seconds from now, to check notifications end to end.
+    static func test() {
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            DevLog.write("test reminder: permission granted = \(granted)")
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Time for today's photo sweep"
+            content.body = "Test reminder. Click to open Phototron."
+            content.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)
+            center.add(UNNotificationRequest(identifier: "phototron.test", content: content, trigger: trigger))
+        }
+    }
+
+    /// Records what macOS has queued for this app, to track down stale reminders.
+    static func logState() {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { s in
+            DevLog.write("settings: authorization=\(s.authorizationStatus.rawValue) alert=\(s.alertSetting.rawValue)")
+        }
+        center.getPendingNotificationRequests { reqs in
+            for r in reqs {
+                DevLog.write("pending: id=\(r.identifier) title=\(r.content.title) body=\(r.content.body) trigger=\(String(describing: r.trigger))")
+            }
+            if reqs.isEmpty { DevLog.write("pending: none") }
+        }
+        center.getDeliveredNotifications { notes in
+            for n in notes.prefix(5) {
+                DevLog.write("delivered: id=\(n.request.identifier) body=\(n.request.content.body) date=\(n.date)")
+            }
+        }
+    }
+}
+
+/// A small log for development builds only: written when the project folder exists on this Mac,
+/// so problems that only show up outside the app (like notifications) can be traced.
+enum DevLog {
+    private static let url: URL? = {
+        let dir = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Claude/PhotoSweep/diagnostics")
+        guard FileManager.default.fileExists(atPath: dir.deletingLastPathComponent().path) else { return nil }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("notifications.log")
+    }()
+
+    static func write(_ line: String) {
+        guard let url else { return }
+        let stamp = Date().formatted(.iso8601)
+        let text = "\(stamp) [\(Bundle.main.bundleIdentifier ?? "?") \(Bundle.main.bundlePath)] \(line)\n"
+        if let h = try? FileHandle(forWritingTo: url) {
+            h.seekToEndOfFile()
+            h.write(Data(text.utf8))
+            try? h.close()
+        } else {
+            try? Data(text.utf8).write(to: url)
         }
     }
 }

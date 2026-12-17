@@ -2156,6 +2156,8 @@ struct SettingsView: View {
                     set: { state.data.reminderEnabled = $0; state.settingsChanged() }))
                 DatePicker("Time", selection: reminderTime, displayedComponents: .hourAndMinute)
                     .disabled(!state.data.reminderEnabled)
+                Button("Send a test reminder") { Reminder.test() }
+                    .help("Shows the reminder in 5 seconds, so you can check it opens the app")
             }
             Section("Batches") {
                 // 1 to 50 cards. Steps of 1 up to 10, then 5, so small and large sizes are both quick to reach.
