@@ -96,6 +96,7 @@ final class Scanner {
         var recordings: [PHAsset] = []
         var normalVideos: [PHAsset] = []
         for (i, v) in videos.enumerated() {
+            if Task.isCancelled { break }
             if i % 200 == 0 && i > 0 { progress("Measuring videos… \(i) of \(videos.count)") }
             let name = SizeCache.shared.info(v).filename.lowercased()
             if name.hasPrefix("rpreplay") || name.hasPrefix("screenrecording") || name.contains("screen recording") {
@@ -344,7 +345,7 @@ final class Scanner {
             cluster.removeAll()
         }
 
-        while i < count && analyzed < Tuning.maxPhotosPerPass
+        while i < count && analyzed < Tuning.maxPhotosPerPass && !Task.isCancelled
                 && (dupCards.count < dupMax || qualCards.count < qualityMax) {
             autoreleasepool {
                 let a = iFetch.object(at: i)

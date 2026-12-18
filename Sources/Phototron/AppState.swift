@@ -32,6 +32,16 @@ final class AppState {
     var lastFreed: Int64 = 0
     var lastDeleted = 0
     var deleting = false
+    /// A short message that appears for a moment when something can't happen right away,
+    /// so a click is never silently ignored.
+    var toast: String? = nil
+    @ObservationIgnored private var toastID = UUID()
+    /// The scan in flight; a newer scan or a cancel makes the old one's result go unused.
+    @ObservationIgnored private var scanTask: Task<Void, Never>? = nil
+    @ObservationIgnored private var scanID = UUID()
+    @ObservationIgnored private var scanReturn: Phase = .home
+    /// A refresh asked for while trips and places were still being worked out; runs when that ends.
+    @ObservationIgnored private var organizeAgain = false
     var launchAtLogin = (SMAppService.mainApp.status == .enabled)
     var hoveredID: String? = nil
 
@@ -51,6 +61,9 @@ final class AppState {
     @ObservationIgnored private var ignoreTrashUntil = Date.distantPast
     /// Full-window photo viewer.
     var viewerOpen = false
+    /// The viewer only exists on the review and library screens; anywhere else it counts as closed,
+    /// so a stale flag can never leave the window disabled with nothing on top of it.
+    var viewerShowing: Bool { viewerOpen && (phase == .reviewing || phase == .library) }
     var viewerStart: String? = nil
     /// The first `easyCount` cards are clear picks, shown together for one-step approval.
     var easyCount = 0
@@ -97,7 +110,7 @@ final class AppState {
     init() {
         ArrowRouter.active = { [weak self] in
             guard let self else { return nil }
-            if self.viewerOpen { return "viewer" }
+            if self.viewerShowing { return "viewer" }
             switch self.phase {
             case .reviewing: return "review"
             case .library: return "library"
@@ -318,7 +331,7 @@ final class AppState {
     /// Sidebar navigation. Each category keeps its own batch, so switching away simply pauses
     /// what you were doing there, and coming back offers to continue it.
     func select(_ newScope: Scope) {
-        guard phase != .scanning else { return }      // a scan can't be interrupted; wait for it
+        if phase == .scanning { stopScan() }          // picking somewhere else stops the scan
         if phase == .summary { ignoreTrashUntil = Date().addingTimeInterval(0.5) }
         viewerOpen = false
         note = nil
@@ -352,7 +365,9 @@ final class AppState {
 
     /// Starts a clean-up batch. With `limitedTo`, only that filtered slice of the library is examined.
     func startBatch(limitedTo allowed: Set<String>? = nil, label: String? = nil) {
-        guard scope != .later else { return }       // the pile is filled by "Decide later", not by a scan
+        guard scope != .later else { flash("Decide later fills up as you set cards aside"); return }
+        if phase == .scanning { stopScan() }
+        if phase != .scanning { scanReturn = phase == .library ? .library : .home }
         limitLabel = allowed == nil ? nil : label
         cards = []
         easyCount = 0
@@ -368,13 +383,46 @@ final class AppState {
         let threshold = Float(data.similarity)
         let range = allowed == nil ? data.activeRange : nil
         let only = scope.kind
-        Task.detached(priority: .userInitiated) {
+        let id = UUID()
+        scanID = id
+        scanTask = Task.detached(priority: .userInitiated) {
             let scanner = Scanner(reviewed: decided, cursor: cursor, batchSize: size, threshold: threshold,
                                   range: range, only: only, allowed: allowed) { msg in
                 Task { @MainActor in self.progress = msg }
             }
             let result = scanner.run()
-            await MainActor.run { self.finishScan(result) }
+            await MainActor.run {
+                guard self.scanID == id, self.phase == .scanning else { return }   // stopped or replaced
+                self.finishScan(result)
+            }
+        }
+    }
+
+    /// Stops a scan in progress. Nothing it found is kept, and the place-marker doesn't move,
+    /// so the next scan simply starts where this one did.
+    func stopScan() {
+        guard phase == .scanning else { return }
+        scanTask?.cancel()
+        scanTask = nil
+        scanID = UUID()
+        if !cards.isEmpty {
+            // Stopped while rating similar shots: the batch itself is built and saved, so keep it
+            // as a paused batch rather than throwing the scan away.
+            withAnimation(.smooth) { phase = .reviewing }
+            return
+        }
+        limitLabel = nil
+        withAnimation(.smooth) { phase = scanReturn }
+    }
+
+    /// Shows a short message for a couple of seconds.
+    func flash(_ message: String) {
+        let id = UUID()
+        toastID = id
+        withAnimation(.snappy) { toast = message }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+            guard self.toastID == id else { return }
+            withAnimation(.smooth) { self.toast = nil }
         }
     }
 
@@ -412,15 +460,20 @@ final class AppState {
         let people = self.people
         let threshold = Float(faceMatch)
         let w = weights
-        Task.detached(priority: .userInitiated) {
+        let id = scanID
+        scanTask = Task.detached(priority: .userInitiated) {
             var all: [UUID: [String: Rating]] = [:]
             for (i, c) in groups.enumerated() {
+                if Task.isCancelled { return }
                 let label = "Rating similar shots… \(i + 1) of \(groups.count)"
                 Task { @MainActor in self.progress = label }
                 all[c.id] = Judge.rate(c.assets, people: people, faceThreshold: threshold, weights: w)
             }
             let done = all
-            await MainActor.run { self.finishPreRate(done) }
+            await MainActor.run {
+                guard self.scanID == id else { return }
+                self.finishPreRate(done)
+            }
         }
     }
 
@@ -562,7 +615,7 @@ final class AppState {
 
     /// Shows the library grid. A batch in progress is simply left paused.
     func showLibrary(_ filter: LibraryFilter) {
-        guard phase != .scanning else { return }
+        if phase == .scanning { stopScan() }
         if phase == .summary { ignoreTrashUntil = Date().addingTimeInterval(0.5) }
         viewerOpen = false
         note = nil
@@ -599,14 +652,14 @@ final class AppState {
 
     /// Runs a daily-sweep style batch over exactly the items the library filter is showing.
     func sweepItems(_ ids: Set<String>, label: String) {
-        guard phase != .scanning, !ids.isEmpty else { return }
+        guard !ids.isEmpty else { flash("Nothing here to sweep"); return }
         select(.mix)
         startBatch(limitedTo: ids, label: label)
     }
 
     /// Runs a clean-up batch over just this trip or year.
     func sweep(_ c: PhotoCollection) {
-        guard let start = c.start, let end = c.end, phase != .scanning else { return }
+        guard let start = c.start, let end = c.end else { flash("This one has no dates to sweep"); return }
         let lastDay = Calendar.current.date(byAdding: .day, value: -1, to: end) ?? end
         setRange(enabled: true, start: start, end: lastDay)
         select(.mix)
@@ -615,11 +668,13 @@ final class AppState {
 
     /// Reloads everything from Photos: the grid, trips, places, dates and the storage map.
     func refreshLibrary() {
-        guard hasAccess else { return }
+        guard hasAccess else { flash("Phototron needs access to Photos first"); return }
         libraryVersion += 1
         loadPending()
         survey = nil
+        if organizing { organizeAgain = true }
         organize()
+        flash("Refreshing library…")
     }
 
     /// Called when Photos reports a change (new imports, iCloud sync, edits made elsewhere).
@@ -657,7 +712,13 @@ final class AppState {
                 self.calendar = o.calendar
             }
             await self.nameCollections(homeLat: o.homeLat, homeLon: o.homeLon)
-            await MainActor.run { self.organizing = false }
+            await MainActor.run {
+                self.organizing = false
+                if self.organizeAgain {      // a refresh came in while this was running
+                    self.organizeAgain = false
+                    self.organize()
+                }
+            }
         }
     }
 
@@ -878,8 +939,13 @@ final class AppState {
         withAnimation(.smooth) { phase = .home }
     }
 
-    func openSummary() {
-        guard phase != .scanning, phase != .summary, Date() >= ignoreTrashUntil else { return }
+    /// Opens the Trash. `fromSidebar` is true only for the sidebar's selection echo, which is
+    /// briefly ignored after leaving the Trash; a real click on a button always goes through.
+    func openSummary(fromSidebar: Bool = false) {
+        guard phase != .summary else { return }
+        if fromSidebar && Date() < ignoreTrashUntil { return }
+        if phase == .scanning { stopScan() }
+        if pending.isEmpty && cards.isEmpty && !fromSidebar { flash("The trash is empty"); return }
         summaryReturn = phase == .library ? .library : .home
         if phase == .reviewing || phase == .easy { saveSession() }
         viewerOpen = false

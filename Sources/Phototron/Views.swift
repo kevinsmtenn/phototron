@@ -24,7 +24,7 @@ struct RootView: View {
                 .navigationSubtitle(state.phase == .library
                                     ? "\(state.libraryCount.formatted()) item\(state.libraryCount == 1 ? "" : "s")"
                                     : (state.limitLabel ?? state.rangeLabel))
-                .toolbar(state.viewerOpen ? Visibility.hidden : Visibility.automatic, for: .windowToolbar)
+                .toolbar(state.viewerShowing ? Visibility.hidden : Visibility.automatic, for: .windowToolbar)
                 .toolbar {
                     if state.phase == .library {
                         ToolbarItemGroup(placement: .primaryAction) {
@@ -47,16 +47,18 @@ struct RootView: View {
                             .fixedSize()
                         }
                         .disabled(state.busy || state.phase == .library)
-                        .help("Choose which dates clean-up scans cover")
+                        .help(state.phase == .library ? "Dates apply to clean-up scans; use the filters to narrow the library"
+                              : state.busy ? "Pause or finish this batch to change dates"
+                              : "Choose which dates clean-up scans cover")
                         .popover(isPresented: $showRange, arrowEdge: .bottom) {
                             RangePopover().environment(state)
                         }
                     }
                 }
         }
-        .disabled(state.viewerOpen)
+        .disabled(state.viewerShowing)
         .overlay {
-            if state.viewerOpen && (state.phase == .reviewing || state.phase == .library) {
+            if state.viewerShowing {
                 ViewerOverlay()
                     .environment(state)
                     .environment(\.colorScheme, .dark)
@@ -97,8 +99,11 @@ struct Sidebar: View {
         // Worked out here, in the body, so the highlight updates whenever the screen changes. Read
         // inside the binding's getter instead, it isn't tracked and the highlight can go stale,
         // which made a click on the stale row do nothing and left you stuck.
-        let current: SidebarItem = {
+        let current: SidebarItem? = {
             if state.phase == .summary { return .trash }
+            // The wrap-up screen belongs to no row, so clicking any row (even the category you
+            // just finished) takes you there instead of doing nothing.
+            if state.phase == .done { return nil }
             if state.phase == .library {
                 if let c = state.collection { return .collection(c.id) }
                 return .library(state.libraryFilter)
@@ -112,7 +117,7 @@ struct Sidebar: View {
                 case .library(let f): state.showLibrary(f)
                 case .collection(let id): state.showCollection(id)
                 case .scope(let s): state.select(s)
-                case .trash: state.openSummary()
+                case .trash: state.openSummary(fromSidebar: true)
                 case nil: break
                 }
             })) {
@@ -145,7 +150,6 @@ struct Sidebar: View {
                 row(.recordings)
             }
         }
-        .disabled(state.phase == .scanning)
         .safeAreaInset(edge: .bottom) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "flame.fill")
@@ -185,6 +189,18 @@ struct Detail: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if let toast = state.toast {
+                Text(toast)
+                    .font(.callout.weight(.medium))
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.bottom, 28)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .allowsHitTesting(false)
+                    .id(toast)
+            }
+        }
     }
 }
 
@@ -530,6 +546,12 @@ struct ScanningView: View {
             ProgressView().controlSize(.large)
             Text("Building your batch").font(.title3.bold())
             Text(state.progress).foregroundStyle(.secondary).monospacedDigit()
+            Button("Stop") { state.stopScan() }
+                .buttonStyle(.glass)
+                .hoverLift()
+                .keyboardShortcut(.cancelAction)
+                .help("Stop scanning (Esc). You can also pick anything in the sidebar.")
+                .padding(.top, 4)
         }
         .padding(40)
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
@@ -701,7 +723,7 @@ struct ReviewView: View {
                 guard smartMonitor == nil else { return }
                 // Two-finger double-tap on a photo opens it, as in Photos.
                 smartMonitor = NSEvent.addLocalMonitorForEvents(matching: .smartMagnify) { event in
-                    guard !state.viewerOpen, state.phase == .reviewing, let c = state.currentCard else { return event }
+                    guard !state.viewerShowing, state.phase == .reviewing, let c = state.currentCard else { return event }
                     var id = c.assets.first?.localIdentifier
                     if let h = state.hoveredID, c.assets.contains(where: { $0.localIdentifier == h }) { id = h }
                     state.openViewer(id)
@@ -2048,7 +2070,10 @@ struct SummaryView: View {
                 Text("Click any item to look closer or take it back out. macOS will ask you to confirm, and items then sit in Recently Deleted for 30 days.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            if let note = state.note {
+            if state.deleting {
+                Label("Confirm in the macOS dialog to finish emptying the trash.", systemImage: "hand.raised")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else if let note = state.note {
                 Text(note).foregroundStyle(.red)
             }
             GlassEffectContainer(spacing: 12) {
