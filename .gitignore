@@ -14,3 +14,7 @@ package.log
 diagnostics/
 _to_delete/
 .DS_Store
+
+# Claude worktrees + local settings
+.claude/worktrees/
+.claude/settings.local.json
