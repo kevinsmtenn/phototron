@@ -1,0 +1,3 @@
+# Gitignored files copied into each new Claude worktree (gitignore syntax).
+local.env
+.claude/settings.local.json
