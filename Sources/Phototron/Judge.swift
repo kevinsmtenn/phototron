@@ -273,8 +273,6 @@ enum Judge {
         }
 
         let maxSharp = max(feats.map { $0.sharp }.max() ?? 1, 1)
-        let w = weights.count == 6 ? weights : Judge.defaultWeights
-        let positive = max(0.01, w[0] + w[1] + w[2] + w[3])
         var vectors: [[Double]] = []
         var scores: [Double] = []
         for f in feats {
@@ -291,19 +289,11 @@ enum Judge {
                 min(1, Double(f.names.count) / 2),
                 min(1, Double(f.bystanders) / 3),
             ]
-            var sum = 0.0
-            for k in 0..<6 { sum += v[k] * w[k] }
             vectors.append(v)
-            scores.append(min(100, max(0, sum / positive * 100)))
+            scores.append(score(v, weights: weights))
         }
 
-        // Favorites always win; otherwise the top score is the keeper.
-        var topIndex = 0
-        for i in assets.indices {
-            let better = scores[i] > scores[topIndex]
-            if assets[i].isFavorite && !assets[topIndex].isFavorite { topIndex = i }
-            else if assets[i].isFavorite == assets[topIndex].isFavorite && better { topIndex = i }
-        }
+        let topIndex = pick(scores: scores, favorites: assets.map { $0.isFavorite })
         let top = scores.isEmpty ? 0 : scores[topIndex]
         let second = scores.enumerated().filter { $0.offset != topIndex }.map { $0.element }.max() ?? 0
 
@@ -334,9 +324,8 @@ enum Judge {
             let isTop = i == topIndex
             let keep = isTop || asset.isFavorite
             let gap = isTop ? (top - second) : (top - scores[i])
-            let confidence = Int(min(97, max(50, 55 + gap * 3)))
             var rating = Rating(score: Int(scores[i].rounded()), keep: keep,
-                                confidence: confidence, notes: notes, fix: fix)
+                                confidence: confidence(gap: gap), notes: notes, fix: fix)
             if let b = f.face {
                 rating.face = [Double(b.minX), Double(b.minY), Double(b.width), Double(b.height)]
             }
@@ -344,6 +333,34 @@ enum Judge {
             out[asset.localIdentifier] = rating
         }
         return out
+    }
+
+    /// A 0-100 score from a feature vector: look, sharpness, faces, exposure, familiar faces, bystanders.
+    /// Scaled by the positive weights only, so the bystander penalty can pull a score down but never up.
+    static func score(_ v: [Double], weights: [Double]) -> Double {
+        let w = weights.count == 6 ? weights : Judge.defaultWeights
+        guard v.count == 6 else { return 0 }
+        let positive = max(0.01, w[0] + w[1] + w[2] + w[3])
+        var sum = 0.0
+        for k in 0..<6 { sum += v[k] * w[k] }
+        return min(100, max(0, sum / positive * 100))
+    }
+
+    /// Index of the keeper: favorites always win; otherwise the top score, earliest on a tie.
+    static func pick(scores: [Double], favorites: [Bool]) -> Int {
+        var top = 0
+        for i in scores.indices {
+            let fav = i < favorites.count && favorites[i]
+            let topFav = top < favorites.count && favorites[top]
+            if fav && !topFav { top = i }
+            else if fav == topFav && scores[i] > scores[top] { top = i }
+        }
+        return top
+    }
+
+    /// Confidence (50-97 %) from the score gap to the nearest rival.
+    static func confidence(gap: Double) -> Int {
+        Int(min(97, max(50, 55 + gap * 3)))
     }
 }
 

@@ -52,6 +52,13 @@ permissions across rebuilds.
 
 Optional settings live in `local.env` (see `local.env.example`).
 
+## Test
+
+```sh
+swift test        # unit tests: scoring, saved state, dates, blur check
+bash smoke.sh     # tests, then build, open and check the app stays up without crashing
+```
+
 ## Share a test build
 
 ```sh

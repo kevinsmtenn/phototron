@@ -9,6 +9,12 @@ let package = Package(
             name: "Phototron",
             path: "Sources/Phototron",
             swiftSettings: [.swiftLanguageMode(.v5)]
-        )
+        ),
+        .testTarget(
+            name: "PhototronTests",
+            dependencies: ["Phototron"],
+            path: "Tests/PhototronTests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
     ]
 )
